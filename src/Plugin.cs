@@ -26,6 +26,8 @@ namespace Floppa
 
         internal ConfigEntry<string> FloppaName;
         internal ConfigEntry<float> XpPerHour;
+        internal ConfigEntry<float> PetXp;
+        internal ConfigEntry<float> PetCooldownMinutes;
         internal ConfigEntry<float> BuffStrength;
         internal ConfigEntry<bool> WanderEnabled;
         internal ConfigEntry<float> WanderRadius;
@@ -55,7 +57,7 @@ namespace Floppa
         private bool _buffMenu;
         private bool _refreshingMenu;
 
-        private AudioClip _randomSound;
+        private AudioClip _randomSound, _meow;
 
         private GUIStyle _hudStyle;
         private Texture2D _white;
@@ -68,6 +70,10 @@ namespace Floppa
             FloppaName = Config.Bind("1. Floppa", "Name", "Floppa", "What your floppa is called");
             BuffStrength = Config.Bind("1. Floppa", "Blessing strength", 1f,
                 new ConfigDescription("Multiplier for the blessing", new AcceptableValueRange<float>(0f, 10f)));
+            PetXp = Config.Bind("1. Floppa", "XP per pet", 5f,
+                new ConfigDescription("XP gained from petting", new AcceptableValueRange<float>(0f, 100f)));
+            PetCooldownMinutes = Config.Bind("1. Floppa", "Pet cooldown in minutes", 5f,
+                new ConfigDescription("Real minutes between pets", new AcceptableValueRange<float>(0f, 120f)));
             XpPerHour = Config.Bind("1. Floppa", "Growth per hour", 4f,
                 new ConfigDescription("XP gained per real hour", new AcceptableValueRange<float>(0f, 200f)));
 
@@ -110,6 +116,7 @@ namespace Floppa
             Unlit.SettingChanged += (_, __) => RebuildMaterials();
 
             StartCoroutine(LoadClip("randomsound.mp3", c => _randomSound = c));
+            StartCoroutine(LoadClip("meow.mp3", c => _meow = c));
             SyncBuff();
             BuffStrength.SettingChanged += (_, __) => SyncBuff();
 
@@ -235,6 +242,29 @@ namespace Floppa
         {
             float avg = RandomSoundMinutes.Value * 60f;
             _nextRandomSound = Time.time + UnityEngine.Random.Range(avg * 0.4f, avg * 1.6f);
+        }
+
+        private TimeSpan PetCooldownLeft()
+        {
+            if (_state.LastPetTicks <= 0) return TimeSpan.Zero;
+            var left = new DateTime(_state.LastPetTicks, DateTimeKind.Utc) + TimeSpan.FromMinutes(PetCooldownMinutes.Value) - DateTime.UtcNow;
+            return left > TimeSpan.Zero ? left : TimeSpan.Zero;
+        }
+
+        private void Pet()
+        {
+            if (PetCooldownLeft() > TimeSpan.Zero) return;
+            _state.LastPetTicks = DateTime.UtcNow.Ticks;
+            int stage = _state.StageIndex;
+            _state.Xp += PetXp.Value;
+            if (stage != _state.StageIndex) SyncBuff();
+            if (_pet != null && _meow != null)
+            {
+                // Meow is a bit quieter than his other sounds
+                _pet.Audio.pitch = UnityEngine.Random.Range(0.95f, 1.08f);
+                _pet.Audio.PlayOneShot(_meow, 0.5f);
+            }
+            Save();
         }
 
         private void PlayRandomSound()
@@ -495,6 +525,9 @@ namespace Floppa
                 Add("Back", () => { _buffMenu = false; Refresh(owner); });
                 return state;
             }
+
+            var wait = PetCooldownLeft();
+            Add(wait > TimeSpan.Zero ? $"Pet {name} (again in {Math.Ceiling(wait.TotalMinutes)}m)" : $"Pet {name}", () => { Pet(); Refresh(owner); }, wait > TimeSpan.Zero);
 
             string blessing = _state.Buff == BuffType.None ? "choose one" : Buffs.Title(_state.Buff);
             Add($"Blessing: {blessing}", () => { _buffMenu = true; Refresh(owner); });
