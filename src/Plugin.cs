@@ -522,6 +522,14 @@ namespace Floppa
                         Refresh(owner);
                     });
                 }
+                Add(_state.Buff == BuffType.None ? "No blessing (current)" : "No blessing", () =>
+                {
+                    _state.Buff = BuffType.None;
+                    _buffMenu = false;
+                    SyncBuff();
+                    Save();
+                    Refresh(owner);
+                });
                 Add("Back", () => { _buffMenu = false; Refresh(owner); });
                 return state;
             }

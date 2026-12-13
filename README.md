@@ -9,6 +9,7 @@ A client mod for SPT 4.x that puts a floppa in your hideout. He wanders around, 
   - Slow health regen
   - Slow thirst regen
   - Slow hunger regen
+  - No blessing
 - The blessing works in raid and also boosts the normal out of raid regen in the menu and hideout
 - He grows over real time: Baby Floppa, Floppa, Elder Floppa
 - Each stage makes him bigger and the blessing stronger (1x, 1.5x, 2x)
