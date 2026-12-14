@@ -14,6 +14,11 @@ A client mod for SPT 4.x that puts a floppa in your hideout. He wanders around, 
 - He grows over real time: Baby Floppa, Floppa, Elder Floppa
 - Each stage makes him bigger and the blessing stronger (1x, 1.5x, 2x)
 - Pet him for a meow and a bit of XP every few minutes
+- Feed him food or drinks from your stash right from the F menu
+  - Pricier food gives more XP and moonshine is his favourite
+  - He refuses vodka and whiskey
+- He says things in speech bubbles now and then
+  - Edit `assets/lines.txt` to change what he says
 - He makes a random noise now and then
 - Settings and debug buttons in the F12 menu
 

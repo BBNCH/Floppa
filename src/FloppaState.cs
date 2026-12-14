@@ -32,6 +32,7 @@ namespace Floppa
         public long LastUpdateTicks = DateTime.UtcNow.Ticks;
         public long BornTicks = DateTime.UtcNow.Ticks;
         public long LastPetTicks;
+        public long LastFedTicks;
 
         public bool HasPosition;
         public float X, Y, Z, Yaw;
@@ -79,6 +80,7 @@ namespace Floppa
                 "LastUpdateTicks=" + LastUpdateTicks.ToString(c),
                 "BornTicks=" + BornTicks.ToString(c),
                 "LastPetTicks=" + LastPetTicks.ToString(c),
+                "LastFedTicks=" + LastFedTicks.ToString(c),
                 "HasPosition=" + (HasPosition ? "1" : "0"),
                 "X=" + X.ToString(c),
                 "Y=" + Y.ToString(c),
@@ -116,6 +118,7 @@ namespace Floppa
                     case "LastUpdateTicks": if (l > 0) s.LastUpdateTicks = l; break;
                     case "BornTicks": if (l > 0) s.BornTicks = l; break;
                     case "LastPetTicks": s.LastPetTicks = l; break;
+                    case "LastFedTicks": s.LastFedTicks = l; break;
                     case "HasPosition": s.HasPosition = v == "1"; break;
                     case "X": s.X = f; break;
                     case "Y": s.Y = f; break;

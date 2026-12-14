@@ -1,0 +1,42 @@
+# One line per row
+# Lines starting with # are ignored
+# [random] lines show every so often
+# [elder] lines are added to random once he is an Elder Floppa
+
+[random]
+I am evil, do not trust me.
+I have seen what is in the Labs.
+Bring me moonshine.
+The bunker is mine now.
+I hear the generator whispering.
+Do not look in my eyes.
+I could leave. I choose not to.
+Tagilla owes me money.
+I was here before the hideout.
+Your stash is a disgrace.
+Meow. That was a threat.
+I know where you keep the LEDX.
+One day I will raid Factory.
+The cultists fear me.
+I am not a cube. You are a cube.
+Prapor sends his regards.
+Feed me or face consequences.
+
+[pet]
+Acceptable.
+You may continue.
+This changes nothing between us.
+Fine. One more.
+
+[fed]
+Adequate offering.
+More.
+I have eaten worse in Tarkov.
+
+[moonshine]
+Yes. YES.
+Now we are friends.
+
+[elder]
+I remember the first wipe.
+I have outlived three of your PMCs.

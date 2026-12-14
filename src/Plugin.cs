@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
@@ -19,7 +20,7 @@ namespace Floppa
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.bbnch.floppa";
-        public const string Version = "1.0.0";
+        public const string Version = "1.1.0";
 
         internal static Plugin Instance;
         internal static ManualLogSource Log;
@@ -29,6 +30,13 @@ namespace Floppa
         internal ConfigEntry<float> PetXp;
         internal ConfigEntry<float> PetCooldownMinutes;
         internal ConfigEntry<float> BuffStrength;
+        internal ConfigEntry<float> FeedCooldownMinutes;
+        internal ConfigEntry<float> XpPer10k;
+        internal ConfigEntry<float> MaxFoodXp;
+        internal ConfigEntry<float> MoonshineXp;
+        internal ConfigEntry<bool> SpeechEnabled;
+        internal ConfigEntry<float> SpeechMinSeconds;
+        internal ConfigEntry<float> SpeechMaxSeconds;
         internal ConfigEntry<bool> WanderEnabled;
         internal ConfigEntry<float> WanderRadius;
         internal ConfigEntry<float> MoveSpeed;
@@ -50,11 +58,14 @@ namespace Floppa
         private FloppaPet _pet;
         private Player _hideoutPlayer;
         private float _playerSeenAt = -1f;
+        private float _nextAreaCheck;
+        private float _nextSpeech;
         private float _nextSave;
         private float _nextBuffTick;
         private float _nextRandomSound;
 
-        private bool _buffMenu;
+        private enum MenuMode { Main, Blessing, Food }
+        private MenuMode _menu;
         private bool _refreshingMenu;
 
         private AudioClip _randomSound, _meow;
@@ -74,6 +85,14 @@ namespace Floppa
                 new ConfigDescription("XP gained from petting", new AcceptableValueRange<float>(0f, 100f)));
             PetCooldownMinutes = Config.Bind("1. Floppa", "Pet cooldown in minutes", 5f,
                 new ConfigDescription("Real minutes between pets", new AcceptableValueRange<float>(0f, 120f)));
+            FeedCooldownMinutes = Config.Bind("1. Floppa", "Feed cooldown in minutes", 10f,
+                new ConfigDescription("Real minutes between meals", new AcceptableValueRange<float>(0f, 240f)));
+            XpPer10k = Config.Bind("1. Floppa", "XP per 10k roubles of food", 8f,
+                new ConfigDescription("Feeding xp scales with the food value", new AcceptableValueRange<float>(0f, 100f)));
+            MaxFoodXp = Config.Bind("1. Floppa", "Max XP per meal", 80f,
+                new ConfigDescription("Cap for normal food", new AcceptableValueRange<float>(3f, 1000f)));
+            MoonshineXp = Config.Bind("1. Floppa", "Moonshine XP", 150f,
+                new ConfigDescription("Moonshine is his favourite", new AcceptableValueRange<float>(0f, 2000f)));
             XpPerHour = Config.Bind("1. Floppa", "Growth per hour", 4f,
                 new ConfigDescription("XP gained per real hour", new AcceptableValueRange<float>(0f, 200f)));
 
@@ -87,12 +106,18 @@ namespace Floppa
             Volume = Config.Bind("2. Behaviour", "Volume", 0.8f,
                 new ConfigDescription("Sound volume", new AcceptableValueRange<float>(0f, 1f)));
 
+            SpeechEnabled = Config.Bind("2. Behaviour", "Speech bubbles", true, "Let him say things");
+            SpeechMinSeconds = Config.Bind("2. Behaviour", "Speech min seconds", 30f,
+                new ConfigDescription("Shortest gap between random lines", new AcceptableValueRange<float>(5f, 600f)));
+            SpeechMaxSeconds = Config.Bind("2. Behaviour", "Speech max seconds", 120f,
+                new ConfigDescription("Longest gap between random lines", new AcceptableValueRange<float>(5f, 1200f)));
+
             Unlit = Config.Bind("3. Visuals", "Unlit shading", false,
                 "Ignore hideout lighting if he looks too dark");
             Brightness = Config.Bind("3. Visuals", "Brightness", 1f,
                 new ConfigDescription("Texture brightness", new AcceptableValueRange<float>(0.2f, 3f)));
-            HeightOffset = Config.Bind("3. Visuals", "Height offset", 0.03f,
-                new ConfigDescription("Raises him above the floor in metres", new AcceptableValueRange<float>(-0.2f, 0.3f)));
+            HeightOffset = Config.Bind("3. Visuals", "Height offset v2", 0f,
+                new ConfigDescription("Moves him up or down in metres", new AcceptableValueRange<float>(-0.2f, 0.3f)));
 
             DebugOverlay = Config.Bind("4. Debug", "Status overlay", false, "Show stats when looking at him");
             DebugMarker = Config.Bind("4. Debug", "Locator marker", false, "Show a marker through walls");
@@ -105,6 +130,8 @@ namespace Floppa
                 ("+100 XP", () => { _state.Xp += 100; Save(); }),
                 ("Next stage", NextStage),
                 ("Play sound", PlayRandomSound),
+                ("Say something", () => Speak("random")),
+                ("Reset feed cooldown", () => { _state.LastFedTicks = 0; Save(); }),
                 ("Reset", ResetFloppa));
 
             _assetDir = Path.Combine(Path.GetDirectoryName(Info.Location), "assets");
@@ -115,6 +142,8 @@ namespace Floppa
 
             Unlit.SettingChanged += (_, __) => RebuildMaterials();
 
+            SpeechBubble.Load(Path.Combine(_assetDir, "lines.txt"));
+            StartCoroutine(Preload());
             StartCoroutine(LoadClip("randomsound.mp3", c => _randomSound = c));
             StartCoroutine(LoadClip("meow.mp3", c => _meow = c));
             SyncBuff();
@@ -176,7 +205,7 @@ namespace Floppa
                 // Wait until the player is out of the loading spot below the map
                 if (player.Transform.Original.position.y < -100f) { _playerSeenAt = -1f; return; }
                 if (_playerSeenAt < 0f) _playerSeenAt = Time.time;
-                if (_pet == null && (Time.time - _playerSeenAt < 2f || !Spawn(player))) return;
+                if (_pet == null && (!ReadyToSpawn() || !Spawn(player))) return;
 
                 _pet.Player = player.Transform.Original;
                 _pet.Brightness = Brightness.Value;
@@ -191,6 +220,12 @@ namespace Floppa
                 {
                     if (_nextRandomSound > 0f) PlayRandomSound();
                     ScheduleRandomSound();
+                }
+
+                if (SpeechEnabled.Value && Time.time >= _nextSpeech)
+                {
+                    ScheduleSpeech();
+                    if (CanSeeHim(10f)) Speak(_state.StageIndex == FloppaState.Stages.Length - 1 ? new[] { "random", "elder" } : new[] { "random" });
                 }
 
                 if (Time.time >= _nextSave)
@@ -238,6 +273,73 @@ namespace Floppa
             }
         }
 
+        // Saved spot spawns at once and a new spot waits for hideout areas
+        private bool ReadyToSpawn()
+        {
+            if (_model == null || _materials == null) return false;
+            if (_state.HasPosition && _state.Y > -100f) return true;
+            if (Time.time - _playerSeenAt > 1f) return true;
+            if (Time.time < _nextAreaCheck) return false;
+            _nextAreaCheck = Time.time + 0.1f;
+            return FindObjectOfType<EFT.Hideout.HideoutArea>() != null;
+        }
+
+        // Load the model before the hideout opens
+        private IEnumerator Preload()
+        {
+            yield return null;
+            try
+            {
+                _model = ObjLoader.Load(Path.Combine(_assetDir, "FloppaCube.obj"));
+                _materials = BuildMaterials();
+                Log.LogInfo($"Loaded floppa mesh: {_model.Mesh.vertexCount} vertices, {_model.Submeshes.Count} parts.");
+            }
+            catch (Exception e)
+            {
+                _assetsFailed = true;
+                Log.LogError($"Could not load floppa assets from {_assetDir}: {e}");
+            }
+        }
+
+        private void ScheduleSpeech()
+        {
+            float min = SpeechMinSeconds.Value, max = Mathf.Max(min, SpeechMaxSeconds.Value);
+            _nextSpeech = Time.time + UnityEngine.Random.Range(min, max);
+        }
+
+        private bool CanSeeHim(float range)
+        {
+            var cam = GetCamera();
+            if (_pet == null || cam == null) return false;
+            var from = cam.transform.position;
+            var to = _pet.Center;
+            if (Vector3.Distance(from, to) > range) return false;
+            foreach (var hit in Physics.RaycastAll(from, (to - from).normalized, Vector3.Distance(from, to), FloppaPet.ObstacleMask, QueryTriggerInteraction.Ignore))
+            {
+                var t = hit.collider.transform;
+                if (t.IsChildOf(_pet.transform) || (_hideoutPlayer != null && t.IsChildOf(_hideoutPlayer.Transform.Original))) continue;
+                return false;
+            }
+            return true;
+        }
+
+        private void Speak(params string[] sections)
+        {
+            if (_pet == null) return;
+            var line = SpeechBubble.Pick(sections);
+            if (line == null) return;
+            SpeechBubble.Say(line);
+            Meow();
+        }
+
+        private void Meow()
+        {
+            if (_pet == null || _meow == null) return;
+            // Meow is a bit quieter than his other sounds
+            _pet.Audio.pitch = UnityEngine.Random.Range(0.95f, 1.08f);
+            _pet.Audio.PlayOneShot(_meow, 0.5f);
+        }
+
         private void ScheduleRandomSound()
         {
             float avg = RandomSoundMinutes.Value * 60f;
@@ -258,12 +360,7 @@ namespace Floppa
             int stage = _state.StageIndex;
             _state.Xp += PetXp.Value;
             if (stage != _state.StageIndex) SyncBuff();
-            if (_pet != null && _meow != null)
-            {
-                // Meow is a bit quieter than his other sounds
-                _pet.Audio.pitch = UnityEngine.Random.Range(0.95f, 1.08f);
-                _pet.Audio.PlayOneShot(_meow, 0.5f);
-            }
+            Speak("pet");
             Save();
         }
 
@@ -276,22 +373,7 @@ namespace Floppa
 
         private bool Spawn(Player player)
         {
-            if (_assetsFailed) return false;
-            try
-            {
-                if (_model == null)
-                {
-                    _model = ObjLoader.Load(Path.Combine(_assetDir, "FloppaCube.obj"));
-                    Log.LogInfo($"Loaded floppa mesh: {_model.Mesh.vertexCount} vertices, {_model.Submeshes.Count} parts.");
-                }
-                if (_materials == null) _materials = BuildMaterials();
-            }
-            catch (Exception e)
-            {
-                _assetsFailed = true;
-                Log.LogError($"Could not load floppa assets from {_assetDir}: {e}");
-                return false;
-            }
+            if (_assetsFailed || _model == null || _materials == null) return false;
 
             var go = new GameObject("Floppa");
             _pet = go.AddComponent<FloppaPet>();
@@ -308,6 +390,8 @@ namespace Floppa
             }
             _pet.Home = new Vector3(_state.HomeX, _state.HomeY, _state.HomeZ);
             ScheduleRandomSound();
+            ScheduleSpeech();
+            SpeechBubble.Clear();
 
             Log.LogInfo($"Spawned at {go.transform.position}, home {_pet.Home} ({_state.CurrentStage.Title}).");
             return true;
@@ -346,11 +430,7 @@ namespace Floppa
 
             var probe = origin + fwd * 1.4f;
             var pos = new Vector3(probe.x, origin.y, probe.z);
-            foreach (var hit in Physics.RaycastAll(probe + Vector3.up * 1f, Vector3.down, 2.5f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-            {
-                if (hit.collider.transform.IsChildOf(_pet.transform) || hit.collider.transform.IsChildOf(player.Transform.Original)) continue;
-                if (Mathf.Abs(hit.point.y - origin.y) < 0.5f) { pos = hit.point; break; }
-            }
+            if (_pet.FloorAt(new Vector3(probe.x, origin.y, probe.z), origin.y, 0.5f, out var floor)) pos = floor;
 
             _pet.StopMoving();
             _pet.transform.position = pos;
@@ -392,17 +472,16 @@ namespace Floppa
                 {
                     float a = i * Mathf.PI * 2f / steps;
                     var probe = new Vector3(centre.x + Mathf.Cos(a) * r, floorY + 1.6f, centre.z + Mathf.Sin(a) * r);
-                    if (!Physics.Raycast(probe, Vector3.down, out var hit, 3f, mask, QueryTriggerInteraction.Ignore)) continue;
-                    if (Mathf.Abs(hit.point.y - floorY) > 0.4f || Vector3.Angle(hit.normal, Vector3.up) > 20f) continue;
-                    if (Physics.CheckSphere(hit.point + Vector3.up * (clearance + 0.1f), clearance, mask, QueryTriggerInteraction.Ignore)) continue;
+                    if (!_pet.FloorAt(new Vector3(probe.x, floorY, probe.z), floorY, 0.4f, out var point)) continue;
+                    if (Physics.CheckSphere(point + Vector3.up * (clearance + 0.1f), clearance, mask, QueryTriggerInteraction.Ignore)) continue;
 
                     _pet.StopMoving();
-                    _pet.transform.position = hit.point;
+                    _pet.transform.position = point;
                     _pet.transform.rotation = Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f);
                     _state.HasPosition = true;
-                            SetHome(hit.point);
+                    SetHome(point);
                     Save();
-                    Log.LogInfo($"Placed in the hideout centre at {hit.point} (centre of {n} areas: {centre}).");
+                    Log.LogInfo($"Placed in the hideout centre at {point} (centre of {n} areas: {centre}).");
                     return true;
                 }
             }
@@ -498,7 +577,7 @@ namespace Floppa
 
         internal AvailableInteractionState BuildActions(GamePlayerOwner owner)
         {
-            if (!_refreshingMenu) _buffMenu = false;
+            if (!_refreshingMenu) _menu = MenuMode.Main;
             var state = new AvailableInteractionState();
             if (state.Actions == null) state.Actions = new List<InteractionAction>();
             var list = state.Actions;
@@ -507,7 +586,22 @@ namespace Floppa
             void Add(string label, Action action, bool disabled = false) =>
                 list.Add(new InteractionAction { Name = label, Action = action, Disabled = disabled });
 
-            if (_buffMenu)
+            if (_menu == MenuMode.Food)
+            {
+                var foods = Feeding.Choices(FoodXp, 8);
+                if (foods.Count == 0) Add("No food or drinks in your stash", () => { }, true);
+                foreach (var f in foods)
+                {
+                    var food = f;
+                    string label = food.Count > 1 ? $"{food.Name} x{food.Count}" : food.Name;
+                    if (food.Favourite) label += " (favourite)";
+                    Add($"{label} - {food.Xp:0} XP", () => { _menu = MenuMode.Main; Feed(food.Item); Refresh(owner); });
+                }
+                Add("Back", () => { _menu = MenuMode.Main; Refresh(owner); });
+                return state;
+            }
+
+            if (_menu == MenuMode.Blessing)
             {
                 foreach (var b in Buffs.Choices)
                 {
@@ -516,7 +610,7 @@ namespace Floppa
                     Add(Buffs.Title(b) + mark, () =>
                     {
                         _state.Buff = choice;
-                        _buffMenu = false;
+                        _menu = MenuMode.Main;
                         SyncBuff();
                         Save();
                         Refresh(owner);
@@ -525,24 +619,66 @@ namespace Floppa
                 Add(_state.Buff == BuffType.None ? "No blessing (current)" : "No blessing", () =>
                 {
                     _state.Buff = BuffType.None;
-                    _buffMenu = false;
+                    _menu = MenuMode.Main;
                     SyncBuff();
                     Save();
                     Refresh(owner);
                 });
-                Add("Back", () => { _buffMenu = false; Refresh(owner); });
+                Add("Back", () => { _menu = MenuMode.Main; Refresh(owner); });
                 return state;
             }
 
             var wait = PetCooldownLeft();
             Add(wait > TimeSpan.Zero ? $"Pet {name} (again in {Math.Ceiling(wait.TotalMinutes)}m)" : $"Pet {name}", () => { Pet(); Refresh(owner); }, wait > TimeSpan.Zero);
 
+            var hungry = FeedCooldownLeft();
+            Add(hungry > TimeSpan.Zero ? $"Feed {name} (ready in {Math.Ceiling(hungry.TotalMinutes)}m)" : $"Feed {name}",
+                () => { _menu = MenuMode.Food; Refresh(owner); }, hungry > TimeSpan.Zero || _feeding);
+
             string blessing = _state.Buff == BuffType.None ? "choose one" : Buffs.Title(_state.Buff);
-            Add($"Blessing: {blessing}", () => { _buffMenu = true; Refresh(owner); });
+            Add($"Blessing: {blessing}", () => { _menu = MenuMode.Blessing; Refresh(owner); });
 
             string growth = _state.NextStageXp > 0 ? $"{(int)_state.Xp}/{(int)_state.NextStageXp} XP" : "fully grown";
             Add($"{name} - {_state.CurrentStage.Title} - {growth}", () => { }, true);
             return state;
+        }
+
+        private bool _feeding;
+
+        private TimeSpan FeedCooldownLeft()
+        {
+            if (_state.LastFedTicks <= 0) return TimeSpan.Zero;
+            var left = new DateTime(_state.LastFedTicks, DateTimeKind.Utc) + TimeSpan.FromMinutes(FeedCooldownMinutes.Value) - DateTime.UtcNow;
+            return left > TimeSpan.Zero ? left : TimeSpan.Zero;
+        }
+
+        private float FoodXp(EFT.InventoryLogic.Item item)
+        {
+            if (item.StringTemplateId == Feeding.MoonshineId) return MoonshineXp.Value;
+            int price = item.Template != null ? item.Template.CreditsPrice : 0;
+            return Mathf.Clamp(price / 10000f * XpPer10k.Value, 3f, MaxFoodXp.Value);
+        }
+
+        private void Feed(EFT.InventoryLogic.Item item)
+        {
+            if (_feeding || FeedCooldownLeft() > TimeSpan.Zero || !Feeding.CanEat(item)) return;
+            _feeding = true;
+            float xp = FoodXp(item);
+            bool moonshine = item.StringTemplateId == Feeding.MoonshineId;
+            string food = item.ShortName.Localized();
+            Feeding.Eat(item, ok =>
+            {
+                _feeding = false;
+                if (!ok) return;
+                int stage = _state.StageIndex;
+                _state.Xp += xp;
+                _state.LastFedTicks = DateTime.UtcNow.Ticks;
+                if (stage != _state.StageIndex) SyncBuff();
+                _pet?.StopMoving();
+                Speak(moonshine ? "moonshine" : "fed");
+                Save();
+                Log.LogInfo($"Ate {food} for {xp:0.0} XP");
+            });
         }
 
         // Rebuild the menu so labels update
@@ -648,6 +784,7 @@ namespace Floppa
             if (_pet != null)
             {
                 var r = _pet.Renderer;
+                Log.LogInfo($"Floor under him: {_pet.DescribeFloor()}");
                 Log.LogInfo($"Position {_pet.transform.position}, home {_pet.Home}, moving {_pet.IsMoving}, interacting {_pet.Interacting}, size {_pet.HalfSize * 2f:0.00} m");
                 if (_hideoutPlayer != null) Log.LogInfo($"Player at {_hideoutPlayer.Transform.Original.position}, distance {Vector3.Distance(_hideoutPlayer.Transform.Original.position, _pet.transform.position):0.00} m");
                 Log.LogInfo($"Renderer visible {r.isVisible}, enabled {r.enabled}, layer {r.gameObject.layer} ({LayerMask.LayerToName(r.gameObject.layer)}), bounds {r.bounds}");
@@ -659,9 +796,11 @@ namespace Floppa
 
         private void OnGUI()
         {
-            if (_pet == null || (!DebugMarker.Value && !DebugOverlay.Value)) return;
+            if (_pet == null) return;
             var cam = GetCamera();
             if (cam == null) return;
+            SpeechBubble.Draw(cam, _pet.Center + Vector3.up * (_pet.HalfSize * 2.2f));
+            if (!DebugMarker.Value && !DebugOverlay.Value) return;
             if (_hudStyle == null)
             {
                 _white = Texture2D.whiteTexture;

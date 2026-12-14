@@ -15,7 +15,7 @@ namespace Floppa
         public bool Wander = true;
         public float WanderRadius = 5f;
         public float MoveSpeed = 0.6f;
-        public float HeightOffset = 0.03f;
+        public float HeightOffset;
         public Vector3 Home;
         public Transform Player;
         public bool Interacting;
@@ -36,6 +36,7 @@ namespace Floppa
         private bool _hasIdleYaw;
 
         private static int _obstacleMask;
+        public static int ObstacleMask => _obstacleMask;
 
         public float HalfSize => _half;
         public Vector3 Center => transform.position + Vector3.up * _half;
@@ -203,23 +204,43 @@ namespace Floppa
             transform.rotation = Quaternion.RotateTowards(transform.rotation, want, degPerSec * Time.deltaTime);
         }
 
-        private bool GroundAt(Vector3 point, float currentY, out Vector3 ground)
+        private bool GroundAt(Vector3 point, float currentY, out Vector3 ground) => FloorAt(point, currentY, 0.3f, out ground);
+
+        // Floor on the same level with the visible mesh preferred over rough collision
+        public bool FloorAt(Vector3 point, float currentY, float maxStep, out Vector3 ground)
+        {
+            ground = point;
+            if (!FloorHit(point, currentY, out var hit)) return false;
+            ground = hit.point;
+            return Mathf.Abs(ground.y - currentY) < maxStep && Vector3.Angle(Vector3.up, hit.normal) < 35f;
+        }
+
+        private bool FloorHit(Vector3 point, float currentY, out RaycastHit best)
         {
             var origin = new Vector3(point.x, currentY + 0.45f, point.z);
-            var hits = Physics.RaycastAll(origin, Vector3.down, 1.2f, _obstacleMask, QueryTriggerInteraction.Ignore);
-            float best = float.MaxValue;
-            ground = point;
-            var normal = Vector3.up;
+            var hits = Physics.RaycastAll(origin, Vector3.down, 1.2f, ObstacleMask, QueryTriggerInteraction.Ignore);
+            best = default;
             bool found = false;
             foreach (var h in hits)
             {
-                if (IsOwn(h.collider) || h.distance >= best) continue;
-                best = h.distance;
-                ground = h.point;
-                normal = h.normal;
+                if (IsOwn(h.collider) || (found && h.distance >= best.distance)) continue;
+                best = h;
                 found = true;
             }
-            return found && Mathf.Abs(ground.y - currentY) < 0.3f && Vector3.Angle(Vector3.up, normal) < 35f;
+            if (!found) return false;
+            int visual = LayerMask.NameToLayer("HighPolyCollider");
+            foreach (var h in hits)
+            {
+                if (IsOwn(h.collider) || h.collider.gameObject.layer != visual) continue;
+                if (Mathf.Abs(h.point.y - best.point.y) < 0.08f && h.distance > best.distance) best = h;
+            }
+            return true;
+        }
+
+        public string DescribeFloor()
+        {
+            if (!FloorHit(transform.position, transform.position.y, out var hit)) return "none found";
+            return $"layer {LayerMask.LayerToName(hit.collider.gameObject.layer)} y {hit.point.y:0.000}, he is at y {transform.position.y:0.000}";
         }
 
         private bool PathBlocked(Vector3 from, Vector3 to)
