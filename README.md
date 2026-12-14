@@ -17,6 +17,7 @@ A client mod for SPT 4.x that puts a floppa in your hideout. He wanders around, 
 - Feed him food or drinks from your stash right from the F menu
   - Pricier food gives more XP and moonshine is his favourite
   - He refuses vodka and whiskey
+  - The food shows up in front of him while he eats it
 - He says things in speech bubbles now and then
   - Edit `assets/lines.txt` to change what he says
 - He makes a random noise now and then
@@ -46,6 +47,10 @@ Copy `src/bin/Release/netstandard2.1/Floppa.dll` and the `assets` folder into `B
 
 All values scale with the stage and the "Blessing strength" setting.
 
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
+
 ## License
 
-Code is MIT, see [LICENSE](LICENSE). The model, textures and sound belong to their creators.
+Code is MIT, see [LICENSE](LICENSE). The model, textures and sounds belong to their creators.
