@@ -130,6 +130,7 @@ namespace Floppa
                 ("+100 XP", () => { _state.Xp += 100; Save(); }),
                 ("Next stage", NextStage),
                 ("Play sound", PlayRandomSound),
+                ("Meow", Meow),
                 ("Say something", () => Speak("random")),
                 ("Reset feed cooldown", () => { _state.LastFedTicks = 0; Save(); }),
                 ("Reset", ResetFloppa));
@@ -335,12 +336,34 @@ namespace Floppa
             if (meow) Meow();
         }
 
-        private void Meow()
+        // Meow is a bit quieter than his other sounds
+        private void Meow() => PlaySound(_meow, 0.5f);
+
+        private bool _loggedAudio;
+
+        // Plays through the game sound system so it respects game volume
+        private void PlaySound(AudioClip clip, float scale)
         {
-            if (_pet == null || _meow == null) return;
-            // Meow is a bit quieter than his other sounds
-            _pet.Audio.pitch = UnityEngine.Random.Range(0.95f, 1.08f);
-            _pet.Audio.PlayOneShot(_meow, 0.5f);
+            if (_pet == null || clip == null) return;
+            var pos = _pet.Center;
+            try
+            {
+                var audio = MonoBehaviourSingleton<BetterAudio>.Instance;
+                if (audio != null)
+                {
+                    var cam = EFT.CameraControl.CameraManager.Instance;
+                    float distance = cam != null ? cam.Distance(pos) : 2f;
+                    var source = audio.PlayAtPoint(pos, clip, distance, BetterAudio.AudioSourceGroupType.Environment,
+                        20, Volume.Value * scale, EOcclusionTest.None, null, false);
+                    if (!_loggedAudio) { _loggedAudio = true; Log.LogInfo($"Playing sounds through the game audio, source {(source != null ? "ok" : "missing")}"); }
+                    if (source != null) return;
+                }
+            }
+            catch (Exception e)
+            {
+                if (!_loggedAudio) { _loggedAudio = true; Log.LogWarning("Game audio failed " + e.Message); }
+            }
+            _pet.Audio.PlayOneShot(clip, scale);
         }
 
         private void ScheduleRandomSound()
@@ -370,8 +393,7 @@ namespace Floppa
         private void PlayRandomSound()
         {
             if (_pet == null || _randomSound == null) return;
-            _pet.Audio.pitch = UnityEngine.Random.Range(0.95f, 1.05f);
-            _pet.Audio.PlayOneShot(_randomSound);
+            PlaySound(_randomSound, 1f);
         }
 
         private bool Spawn(Player player)
@@ -684,11 +706,7 @@ namespace Floppa
                 {
                     _pet.StopMoving();
                     _pet.EatingUntil = Time.time + FoodShow.Duration;
-                    if (_nomnom != null)
-                    {
-                        _pet.Audio.pitch = 1f;
-                        _pet.Audio.PlayOneShot(_nomnom);
-                    }
+                    PlaySound(_nomnom, 1f);
                     StartCoroutine(FoodShow.Play(item, _pet, () => Speak(false, reaction)));
                 }
                 Save();
