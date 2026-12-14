@@ -68,7 +68,7 @@ namespace Floppa
         private MenuMode _menu;
         private bool _refreshingMenu;
 
-        private AudioClip _randomSound, _meow;
+        private AudioClip _randomSound, _meow, _nomnom;
 
         private GUIStyle _hudStyle;
         private Texture2D _white;
@@ -146,6 +146,7 @@ namespace Floppa
             StartCoroutine(Preload());
             StartCoroutine(LoadClip("randomsound.mp3", c => _randomSound = c));
             StartCoroutine(LoadClip("meow.mp3", c => _meow = c));
+            StartCoroutine(LoadClip("nomnom.mp3", c => _nomnom = c));
             SyncBuff();
             BuffStrength.SettingChanged += (_, __) => SyncBuff();
 
@@ -213,7 +214,7 @@ namespace Floppa
                 _pet.WanderRadius = WanderRadius.Value;
                 _pet.MoveSpeed = MoveSpeed.Value;
                 _pet.HeightOffset = HeightOffset.Value;
-                _pet.Audio.volume = Volume.Value;
+                _pet.Volume = Volume.Value;
                 _pet.Interacting = player.InteractableObject is FloppaInteractable;
 
                 if (Time.time >= _nextRandomSound)
@@ -323,13 +324,15 @@ namespace Floppa
             return true;
         }
 
-        private void Speak(params string[] sections)
+        private void Speak(params string[] sections) => Speak(true, sections);
+
+        private void Speak(bool meow, params string[] sections)
         {
             if (_pet == null) return;
             var line = SpeechBubble.Pick(sections);
             if (line == null) return;
             SpeechBubble.Say(line);
-            Meow();
+            if (meow) Meow();
         }
 
         private void Meow()
@@ -381,7 +384,10 @@ namespace Floppa
 
             if (_state.HasPosition && _state.Y > -100f)
             {
-                go.transform.SetPositionAndRotation(new Vector3(_state.X, _state.Y, _state.Z), Quaternion.Euler(0, _state.Yaw, 0));
+                var saved = new Vector3(_state.X, _state.Y, _state.Z);
+                // Settle onto the visible floor
+                if (_pet.FloorAt(saved, saved.y, 0.3f, out var floor)) saved = floor;
+                go.transform.SetPositionAndRotation(saved, Quaternion.Euler(0, _state.Yaw, 0));
                 if (!_state.HasHome) SetHome(go.transform.position);
             }
             else if (!PlaceAtCentre(player))
@@ -674,8 +680,17 @@ namespace Floppa
                 _state.Xp += xp;
                 _state.LastFedTicks = DateTime.UtcNow.Ticks;
                 if (stage != _state.StageIndex) SyncBuff();
-                _pet?.StopMoving();
-                Speak(reaction);
+                if (_pet != null)
+                {
+                    _pet.StopMoving();
+                    _pet.EatingUntil = Time.time + FoodShow.Duration;
+                    if (_nomnom != null)
+                    {
+                        _pet.Audio.pitch = 1f;
+                        _pet.Audio.PlayOneShot(_nomnom);
+                    }
+                    StartCoroutine(FoodShow.Play(item, _pet, () => Speak(false, reaction)));
+                }
                 Save();
                 Log.LogInfo($"Ate {food} for {xp:0.0} XP");
             });

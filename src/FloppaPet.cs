@@ -19,6 +19,8 @@ namespace Floppa
         public Vector3 Home;
         public Transform Player;
         public bool Interacting;
+        public float Volume = 0.8f;
+        public float EatingUntil;
 
         private FloppaState _state;
         private Transform _body;
@@ -39,6 +41,7 @@ namespace Floppa
         public static int ObstacleMask => _obstacleMask;
 
         public float HalfSize => _half;
+        public bool Eating => Time.time < EatingUntil;
         public Vector3 Center => transform.position + Vector3.up * _half;
         public bool IsMoving => _moving;
         public Renderer Renderer => _renderer;
@@ -76,11 +79,8 @@ namespace Floppa
 
             Audio = gameObject.AddComponent<AudioSource>();
             Audio.playOnAwake = false;
-            Audio.spatialBlend = 1f;
-            Audio.rolloffMode = AudioRolloffMode.Linear;
-            Audio.minDistance = 1.5f;
-            Audio.maxDistance = 18f;
-            Audio.dopplerLevel = 0f;
+            // 2d with our own falloff since 3d sources stay silent in the hideout
+            Audio.spatialBlend = 0f;
 
             gameObject.AddComponent<FloppaInteractable>();
             _own = GetComponentsInChildren<Collider>();
@@ -110,7 +110,18 @@ namespace Floppa
         {
             _half = Mathf.MoveTowards(_half, _state.CurrentStage.HalfSize, Time.deltaTime * 0.05f);
 
-            if (Interacting && Player != null)
+            if (Player != null)
+            {
+                float d = Vector3.Distance(Player.position, transform.position);
+                Audio.volume = Volume * Mathf.Clamp01(1f - (d - 1.5f) / 16.5f);
+            }
+
+            if (Eating)
+            {
+                if (_moving) StopMoving();
+                _hasIdleYaw = false;
+            }
+            else if (Interacting && Player != null)
             {
                 if (_moving) StopMoving();
                 _hasIdleYaw = false;
@@ -276,7 +287,15 @@ namespace Floppa
             float b = Mathf.Sin(Time.time * 2.2f) * 0.02f;
             var scale = new Vector3(1f + b, 1f - b, 1f + b);
             float lift = 0f;
-            if (_moving)
+            if (Eating)
+            {
+                // Chomping
+                float chomp = Mathf.Abs(Mathf.Sin(Time.time * 12f));
+                scale.y *= 1f - chomp * 0.08f;
+                scale.x *= 1f + chomp * 0.04f;
+                scale.z *= 1f + chomp * 0.04f;
+            }
+            else if (_moving)
             {
                 // Walking bounce
                 float phase = Mathf.Abs(Mathf.Sin((Time.time - _moveStarted) * 7f));

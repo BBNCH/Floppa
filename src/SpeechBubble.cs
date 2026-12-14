@@ -13,7 +13,7 @@ namespace Floppa
         private static float _shownAt;
         private static float _duration;
 
-        private static GUIStyle _style, _boxStyle;
+        private static GUIStyle _style;
 
         public static bool Showing => _text != null && Time.time - _shownAt < _duration;
 
@@ -55,6 +55,10 @@ namespace Floppa
 
         public static void Clear() => _text = null;
 
+        private const int Tail = 18;
+        private static Texture2D _tex;
+        private static string _texFor;
+
         public static void Draw(Camera cam, Vector3 head)
         {
             if (!Showing || cam == null) return;
@@ -66,54 +70,92 @@ namespace Floppa
                 _style = new GUIStyle(GUI.skin.label)
                 {
                     fontSize = 17,
+                    fontStyle = FontStyle.Bold,
                     alignment = TextAnchor.MiddleCenter,
                     wordWrap = true,
                 };
-                _style.normal.textColor = Color.white;
-                _boxStyle = new GUIStyle { border = new RectOffset(10, 10, 10, 10) };
-                _boxStyle.normal.background = MakeRounded(32, 10);
+                _style.normal.textColor = Color.black;
+            }
+
+            var content = new GUIContent(_text);
+            float width = Mathf.Min(340f, _style.CalcSize(content).x + 34f);
+            float height = _style.CalcHeight(content, width - 26f) + 20f;
+            if (_tex == null || _texFor != _text || _tex.width != (int)width)
+            {
+                if (_tex != null) UnityEngine.Object.Destroy(_tex);
+                _tex = MakeBubble((int)width, (int)height);
+                _texFor = _text;
             }
 
             float age = Time.time - _shownAt;
             float alpha = Mathf.Clamp01(age / 0.2f) * Mathf.Clamp01((_duration - age) / 0.4f);
             // Letters appear quickly
             int shown = Mathf.Min(_text.Length, (int)(age * 45f) + 1);
-            string visible = _text.Substring(0, shown);
 
-            float width = Mathf.Min(320f, _style.CalcSize(new GUIContent(_text)).x + 28f);
-            float height = _style.CalcHeight(new GUIContent(_text), width - 20f) + 16f;
-            float x = sp.x - width / 2f;
-            float y = Screen.height - sp.y - height - 12f;
-
+            float x = Mathf.Round(sp.x - _tex.width / 2f);
+            float y = Mathf.Round(Screen.height - sp.y - _tex.height);
             var old = GUI.color;
-            GUI.color = new Color(0.08f, 0.08f, 0.1f, 0.82f * alpha);
-            var rect = new Rect(x, y, width, height);
-            GUI.Box(rect, GUIContent.none, _boxStyle);
-            // Tail under the box
-            GUI.DrawTexture(new Rect(sp.x - 6f, y + height - 2f, 12f, 8f), Texture2D.whiteTexture);
             GUI.color = new Color(1f, 1f, 1f, alpha);
-            GUI.Label(new Rect(x + 10f, y + 8f, width - 20f, height - 16f), visible, _style);
+            GUI.DrawTexture(new Rect(x, y, _tex.width, _tex.height), _tex);
+            // Pad unshown letters so the text does not shift while typing
+            string visible = _text.Substring(0, shown) + "<color=#00000000>" + _text.Substring(shown) + "</color>";
+            _style.richText = true;
+            GUI.Label(new Rect(x + 13f, y + 10f, _tex.width - 26f, _tex.height - Tail - 20f), visible, _style);
             GUI.color = old;
         }
 
-        // White rounded rectangle tinted by GUI.color
-        private static Texture2D MakeRounded(int size, int radius)
+        // One shape made of a rounded box and a tail with a black outline
+        private static Texture2D MakeBubble(int w, int h)
         {
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            var px = new Color32[size * size];
-            for (int yy = 0; yy < size; yy++)
-            for (int xx = 0; xx < size; xx++)
+            int H = h + Tail;
+            var tex = new Texture2D(w, H, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[w * H];
+            const int ss = 3;
+            for (int y = 0; y < H; y++)
+            for (int x = 0; x < w; x++)
             {
-                float cx = Mathf.Clamp(xx + 0.5f, radius, size - radius);
-                float cy = Mathf.Clamp(yy + 0.5f, radius, size - radius);
-                float d = Vector2.Distance(new Vector2(xx + 0.5f, yy + 0.5f), new Vector2(cx, cy));
-                byte a = (byte)(Mathf.Clamp01(radius - d + 0.5f) * 255);
-                px[yy * size + xx] = new Color32(255, 255, 255, a);
+                int outer = 0, inner = 0;
+                for (int sy = 0; sy < ss; sy++)
+                for (int sx = 0; sx < ss; sx++)
+                {
+                    float fx = x + (sx + 0.5f) / ss, fy = y + (sy + 0.5f) / ss;
+                    if (Inside(fx, fy, w, H, 0f)) outer++;
+                    if (Inside(fx, fy, w, H, 2.5f)) inner++;
+                }
+                float a = outer / (float)(ss * ss);
+                float white = outer == 0 ? 0f : inner / (float)outer;
+                byte c = (byte)(white * 255);
+                px[y * w + x] = new Color32(c, c, c, (byte)(a * 255));
             }
             tex.SetPixels32(px);
             tex.Apply();
-            tex.wrapMode = TextureWrapMode.Clamp;
             return tex;
+        }
+
+        // Texture rows start at the bottom so the tail sits at y 0
+        private static bool Inside(float x, float y, int w, int H, float inset)
+        {
+            const float r = 12f;
+            float left = inset, right = w - inset, bottom = Tail + inset, top = H - inset;
+            if (x >= left && x <= right && y >= bottom && y <= top)
+            {
+                float cx = Mathf.Clamp(x, left + r, right - r), cy = Mathf.Clamp(y, bottom + r, top - r);
+                if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r) return true;
+            }
+            // Tail triangle reaching into the box so the two join
+            float mid = w / 2f;
+            var a = new Vector2(mid - 13f, Tail + 6f);
+            var b = new Vector2(mid + 13f, Tail + 6f);
+            var c = new Vector2(mid - 4f, 0f);
+            return EdgeDist(a, b, x, y) >= inset && EdgeDist(b, c, x, y) >= inset && EdgeDist(c, a, x, y) >= inset;
+        }
+
+        // Signed distance to an edge with positive inside a clockwise triangle
+        private static float EdgeDist(Vector2 p0, Vector2 p1, float x, float y)
+        {
+            var e = p1 - p0;
+            var n = new Vector2(e.y, -e.x).normalized;
+            return Vector2.Dot(new Vector2(x, y) - p0, n);
         }
     }
 }
