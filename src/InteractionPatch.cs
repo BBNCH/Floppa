@@ -5,7 +5,6 @@ using HarmonyLib;
 
 namespace Floppa
 {
-    // Adds the floppa menu to the F interaction list
     [HarmonyPatch]
     internal static class InteractionPatch
     {

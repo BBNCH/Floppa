@@ -3,12 +3,10 @@ using UnityEngine;
 
 namespace Floppa
 {
-    // Lets the F menu target the floppa
     internal class FloppaInteractable : InteractableObject
     {
     }
 
-    // Wanders near home and stops to look at you while you interact
     internal class FloppaPet : MonoBehaviour
     {
         public float Brightness = 1f;
@@ -79,7 +77,7 @@ namespace Floppa
 
             Audio = gameObject.AddComponent<AudioSource>();
             Audio.playOnAwake = false;
-            // 2d with our own falloff since 3d sources stay silent in the hideout
+            // 3d audio is silent in the hideout
             Audio.spatialBlend = 0f;
 
             gameObject.AddComponent<FloppaInteractable>();
@@ -145,7 +143,6 @@ namespace Floppa
             if (Time.time < _nextDecision) return;
             _nextDecision = Time.time + Random.Range(4f, 12f);
 
-            // Sometimes he just sits
             if (!Wander || Random.value < 0.3f)
             {
                 _idleYaw = transform.eulerAngles.y + Random.Range(-70f, 70f);
@@ -192,7 +189,7 @@ namespace Floppa
 
             var dir = to / dist;
             Face(pos + dir, 150f);
-            if (Vector3.Angle(transform.forward, dir) > 35f) return; // Turn before walking
+            if (Vector3.Angle(transform.forward, dir) > 35f) return;
 
             float speed = MoveSpeed * Mathf.Lerp(0.8f, 1.3f, _half / 0.52f);
             float step = Mathf.Min(dist, speed * Time.deltaTime);
@@ -217,7 +214,6 @@ namespace Floppa
 
         private bool GroundAt(Vector3 point, float currentY, out Vector3 ground) => FloorAt(point, currentY, 0.3f, out ground);
 
-        // Floor on the same level with the visible mesh preferred over rough collision
         public bool FloorAt(Vector3 point, float currentY, float maxStep, out Vector3 ground)
         {
             ground = point;
@@ -283,13 +279,11 @@ namespace Floppa
 
         private void Animate()
         {
-            // Breathing
             float b = Mathf.Sin(Time.time * 2.2f) * 0.02f;
             var scale = new Vector3(1f + b, 1f - b, 1f + b);
             float lift = 0f;
             if (Eating)
             {
-                // Chomping
                 float chomp = Mathf.Abs(Mathf.Sin(Time.time * 12f));
                 scale.y *= 1f - chomp * 0.08f;
                 scale.x *= 1f + chomp * 0.04f;
@@ -297,7 +291,6 @@ namespace Floppa
             }
             else if (_moving)
             {
-                // Walking bounce
                 float phase = Mathf.Abs(Mathf.Sin((Time.time - _moveStarted) * 7f));
                 lift = phase * 0.18f * _half * 2f;
                 scale.y *= 1f + phase * 0.06f;

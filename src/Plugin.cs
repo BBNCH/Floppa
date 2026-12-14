@@ -157,7 +157,6 @@ namespace Floppa
             Log.LogInfo($"Floppa {Version} loaded");
         }
 
-        // Row of F12 buttons
         private void Button(string section, string key, int order, params (string label, Action action)[] buttons)
         {
             Config.Bind(section, key, "", new ConfigDescription("", null, new ConfigurationManagerAttributes
@@ -203,7 +202,7 @@ namespace Floppa
                 }
 
                 _hideoutPlayer = player;
-                // Wait until the player is out of the loading spot below the map
+                // Player starts below the map while loading
                 if (player.Transform.Original.position.y < -100f) { _playerSeenAt = -1f; return; }
                 if (_playerSeenAt < 0f) _playerSeenAt = Time.time;
                 if (_pet == null && (!ReadyToSpawn() || !Spawn(player))) return;
@@ -226,7 +225,6 @@ namespace Floppa
                 if (SpeechEnabled.Value && Time.time >= _nextSpeech)
                 {
                     ScheduleSpeech();
-                    // Never talk over a pet or feeding reaction
                     if (Time.time > _quietUntil && !SpeechBubble.Showing && !_feeding && !_pet.Eating && CanSeeHim(10f)) Speak(_state.StageIndex == FloppaState.Stages.Length - 1 ? new[] { "random", "elder" } : new[] { "random" });
                 }
 
@@ -256,7 +254,6 @@ namespace Floppa
             return best;
         }
 
-        // Reads a 16 bit pcm wav straight into a clip
         private IEnumerator LoadClip(string file, Action<AudioClip> done)
         {
             yield return null;
@@ -274,7 +271,6 @@ namespace Floppa
             }
         }
 
-        // Saved spot spawns at once and a new spot waits for hideout areas
         private bool ReadyToSpawn()
         {
             if (_model == null || _materials == null) return false;
@@ -285,7 +281,6 @@ namespace Floppa
             return FindObjectOfType<EFT.Hideout.HideoutArea>() != null;
         }
 
-        // Load the model before the hideout opens
         private IEnumerator Preload()
         {
             yield return null;
@@ -335,13 +330,11 @@ namespace Floppa
             if (meow) Meow();
         }
 
-        // Meow is a bit quieter than his other sounds
         private void Meow() => PlaySound(_meow, 0.5f);
 
         private readonly List<AudioSource> _voices = new List<AudioSource>();
         private GameObject _audioObject;
 
-        // Plain 2d sources on the plugin object which is the setup that was heard before
         private void PlaySound(AudioClip clip, float scale)
         {
             if (_pet == null || clip == null) return;
@@ -419,7 +412,6 @@ namespace Floppa
             if (_state.HasPosition && _state.Y > -100f)
             {
                 var saved = new Vector3(_state.X, _state.Y, _state.Z);
-                // Settle onto the visible floor
                 if (_pet.FloorAt(saved, saved.y, 0.3f, out var floor)) saved = floor;
                 go.transform.SetPositionAndRotation(saved, Quaternion.Euler(0, _state.Yaw, 0));
                 if (!_state.HasHome) SetHome(go.transform.position);
@@ -448,7 +440,6 @@ namespace Floppa
             _hideoutPlayer = null;
         }
 
-        // A layer the camera actually draws
         private static int PickVisibleLayer()
         {
             var cam = GetCamera();
@@ -480,7 +471,6 @@ namespace Floppa
             Save();
         }
 
-        // Open floor near the middle of the hideout
         private bool PlaceAtCentre(Player player)
         {
             float floorY = player.Transform.Original.position.y;
@@ -504,7 +494,6 @@ namespace Floppa
             }
             float clearance = Mathf.Max(0.35f, _state.CurrentStage.HalfSize + 0.1f);
 
-            // Spiral out until there is clear floor
             for (float r = 0f; r <= 10f; r += 0.5f)
             {
                 int steps = r == 0f ? 1 : 12;
@@ -727,7 +716,6 @@ namespace Floppa
             });
         }
 
-        // Rebuild the menu so labels update
         private void Refresh(GamePlayerOwner owner)
         {
             if (owner == null) return;
@@ -756,7 +744,6 @@ namespace Floppa
             }
         }
 
-        // Push the blessing to the regen patches
         private void SyncBuff()
         {
             Buffs.Active = _state.Buff;

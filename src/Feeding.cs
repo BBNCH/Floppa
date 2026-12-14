@@ -36,7 +36,6 @@ namespace Floppa
             "57347da92459774491567cf5", // Large beef stew
         };
 
-        // Which lines section he answers with
         public static string Reaction(Item item)
         {
             if (item.StringTemplateId == MoonshineId) return "moonshine";
@@ -47,7 +46,6 @@ namespace Floppa
 
         public static bool CanEat(Item item) => item is FoodDrink && !Banned.Contains(item.StringTemplateId);
 
-        // The stash owner used by the hideout
         private static InventoryController Controller()
         {
             if (!Singleton<HideoutRepresentation>.Instantiated) return null;
@@ -55,7 +53,6 @@ namespace Floppa
                 ?.GetValue(Singleton<HideoutRepresentation>.Instance) as InventoryController;
         }
 
-        // Food in the stash grouped by type and sorted by xp
         public static List<FoodChoice> Choices(Func<Item, float> xpFor, int max)
         {
             var stash = Controller()?.Inventory?.Stash;
@@ -77,14 +74,13 @@ namespace Floppa
                 .ToList();
         }
 
-        // Removes the item on the server and reports back
         public static void Eat(Item item, Action<bool> done)
         {
             var controller = Controller();
             if (controller == null || item == null) { done(false); return; }
             try
             {
-                // Simulated so the server request does the actual removal
+                // The server does the removal
                 var discard = ItemManipulator.Discard(item, controller, true);
                 if (discard.Failed)
                 {

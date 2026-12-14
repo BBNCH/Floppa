@@ -20,11 +20,9 @@ namespace Floppa
     {
         public static readonly BuffType[] Choices = { BuffType.Healing, BuffType.Hydration, BuffType.Energy };
 
-        // Set by the plugin
         public static BuffType Active;
         public static float Strength;
 
-        // Extra out of raid regen as a fraction of the normal rate
         public static float OutOfRaidBonus => 0.25f * Strength;
 
         public static string Title(BuffType b)
@@ -44,7 +42,6 @@ namespace Floppa
             EBodyPart.LeftArm, EBodyPart.RightArm, EBodyPart.LeftLeg, EBodyPart.RightLeg,
         };
 
-        // One second of the blessing in raid
         public static void ApplySecond(Player player)
         {
             var health = player.ActiveHealthController;
@@ -72,7 +69,6 @@ namespace Floppa
             }
         }
 
-        // Live out of raid health controllers
         private static readonly List<WeakReference> Controllers = new List<WeakReference>();
 
         internal static void Track(OfflineHealthController c)
@@ -81,7 +77,6 @@ namespace Floppa
             Controllers.Add(new WeakReference(c));
         }
 
-        // Makes the menu and hideout pick up a changed blessing right away
         public static void Recalculate()
         {
             foreach (var w in Controllers.ToList())
@@ -92,7 +87,7 @@ namespace Floppa
         }
     }
 
-    // Out of raid regen in the menu and hideout
+    // Out of raid regen
     [HarmonyPatch(typeof(OfflineHealthController), nameof(OfflineHealthController.CalculateRegenRatesPerSecond))]
     internal static class OfflineRegenPatch
     {

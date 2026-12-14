@@ -42,7 +42,6 @@ namespace Floppa
 
         public bool BuffActive => Buff != BuffType.None;
 
-        // Bigger floppa means a stronger blessing
         public float BuffStageMultiplier => 1f + StageIndex * 0.5f;
 
         public int StageIndex
@@ -62,7 +61,6 @@ namespace Floppa
 
         public int AgeDays => (int)TimeSpan.FromTicks(DateTime.UtcNow.Ticks - BornTicks).TotalDays;
 
-        // Grows in real time with at most a day counted per absence
         public void Tick(float xpPerHour)
         {
             long now = DateTime.UtcNow.Ticks;

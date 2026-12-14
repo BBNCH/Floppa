@@ -45,7 +45,7 @@ namespace Floppa
                 {
                     case "v":
                         float x = F(p[1]), y = F(p[2]), z = F(p[3]);
-                        // Blender to unity axes with the face pointing forward
+                        // Blender to unity axes
                         positions.Add(new Vector3(z, y + 1f, x));
                         break;
                     case "vt":
@@ -61,7 +61,6 @@ namespace Floppa
                             {
                                 current.DiffuseTexture = m.DiffuseTexture;
                                 current.AlphaTexture = m.AlphaTexture;
-                                // Ears are double sided
                                 current.DoubleSided = m.AlphaTexture != null;
                             }
                             model.Submeshes.Add(current);
@@ -94,7 +93,6 @@ namespace Floppa
                 }
             }
 
-            // Back faces get their own vertices
             foreach (var sm in model.Submeshes)
             {
                 if (!sm.DoubleSided) continue;

@@ -17,7 +17,6 @@ namespace Floppa
 
         public static bool Showing => _text != null && Time.time - _shownAt < _duration;
 
-        // Sections like [random] followed by one line per row
         public static void Load(string path)
         {
             Lines.Clear();
@@ -89,7 +88,6 @@ namespace Floppa
 
             float age = Time.time - _shownAt;
             float alpha = Mathf.Clamp01(age / 0.2f) * Mathf.Clamp01((_duration - age) / 0.4f);
-            // Letters appear quickly
             int shown = Mathf.Min(_text.Length, (int)(age * 45f) + 1);
 
             float x = Mathf.Round(sp.x - _tex.width / 2f);
@@ -97,14 +95,12 @@ namespace Floppa
             var old = GUI.color;
             GUI.color = new Color(1f, 1f, 1f, alpha);
             GUI.DrawTexture(new Rect(x, y, _tex.width, _tex.height), _tex);
-            // Pad unshown letters so the text does not shift while typing
             string visible = _text.Substring(0, shown) + "<color=#00000000>" + _text.Substring(shown) + "</color>";
             _style.richText = true;
             GUI.Label(new Rect(x + 13f, y + 10f, _tex.width - 26f, _tex.height - Tail - 20f), visible, _style);
             GUI.color = old;
         }
 
-        // One shape made of a rounded box and a tail with a black outline
         private static Texture2D MakeBubble(int w, int h)
         {
             int H = h + Tail;
@@ -132,7 +128,6 @@ namespace Floppa
             return tex;
         }
 
-        // Texture rows start at the bottom so the tail sits at y 0
         private static bool Inside(float x, float y, int w, int H, float inset)
         {
             const float r = 12f;
@@ -142,7 +137,6 @@ namespace Floppa
                 float cx = Mathf.Clamp(x, left + r, right - r), cy = Mathf.Clamp(y, bottom + r, top - r);
                 if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r) return true;
             }
-            // Tail triangle reaching into the box so the two join
             float mid = w / 2f;
             var a = new Vector2(mid - 13f, Tail + 6f);
             var b = new Vector2(mid + 13f, Tail + 6f);
@@ -150,7 +144,6 @@ namespace Floppa
             return EdgeDist(a, b, x, y) >= inset && EdgeDist(b, c, x, y) >= inset && EdgeDist(c, a, x, y) >= inset;
         }
 
-        // Signed distance to an edge with positive inside a clockwise triangle
         private static float EdgeDist(Vector2 p0, Vector2 p1, float x, float y)
         {
             var e = p1 - p0;

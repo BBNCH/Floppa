@@ -1,7 +1,6 @@
 using System;
 using BepInEx.Configuration;
 
-// Read by the F12 menu through reflection
 #pragma warning disable 0169, 0414, 0649
 internal sealed class ConfigurationManagerAttributes
 {
