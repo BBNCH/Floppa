@@ -24,8 +24,8 @@ namespace Floppa
         public static readonly Stage[] Stages =
         {
             new Stage(0, "Baby Floppa", 0.26f),
-            new Stage(250, "Floppa", 0.45f),
-            new Stage(900, "Elder Floppa", 0.75f),
+            new Stage(250, "Floppa", 0.36f),
+            new Stage(900, "Elder Floppa", 0.52f),
         };
 
         public float Xp;

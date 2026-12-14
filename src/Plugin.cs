@@ -145,9 +145,9 @@ namespace Floppa
 
             SpeechBubble.Load(Path.Combine(_assetDir, "lines.txt"));
             StartCoroutine(Preload());
-            StartCoroutine(LoadClip("randomsound.mp3", c => _randomSound = c));
-            StartCoroutine(LoadClip("meow.mp3", c => _meow = c));
-            StartCoroutine(LoadClip("nomnom.mp3", c => _nomnom = c));
+            StartCoroutine(LoadClip("randomsound.wav", c => _randomSound = c));
+            StartCoroutine(LoadClip("meow.wav", c => _meow = c));
+            StartCoroutine(LoadClip("nomnom.wav", c => _nomnom = c));
             SyncBuff();
             BuffStrength.SettingChanged += (_, __) => SyncBuff();
 
@@ -261,7 +261,7 @@ namespace Floppa
         {
             var path = Path.Combine(_assetDir, file);
             if (!File.Exists(path)) { Log.LogWarning($"Sound missing: {path}"); yield break; }
-            using (var req = UnityWebRequestMultimedia.GetAudioClip(new Uri(path).AbsoluteUri, AudioType.MPEG))
+            using (var req = UnityWebRequestMultimedia.GetAudioClip(new Uri(path).AbsoluteUri, AudioType.WAV))
             {
                 yield return req.SendWebRequest();
                 if (req.result != UnityWebRequest.Result.Success)

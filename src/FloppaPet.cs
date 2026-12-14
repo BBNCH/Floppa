@@ -194,7 +194,7 @@ namespace Floppa
             Face(pos + dir, 150f);
             if (Vector3.Angle(transform.forward, dir) > 35f) return; // Turn before walking
 
-            float speed = MoveSpeed * Mathf.Lerp(0.8f, 1.3f, _half / 0.75f);
+            float speed = MoveSpeed * Mathf.Lerp(0.8f, 1.3f, _half / 0.52f);
             float step = Mathf.Min(dist, speed * Time.deltaTime);
             var next = pos + dir * step;
 
