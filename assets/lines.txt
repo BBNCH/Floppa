@@ -2,41 +2,47 @@
 # Lines starting with # are ignored
 # [random] lines show every so often
 # [elder] lines are added to random once he is an Elder Floppa
+# [fed] is for normal food, [cheap] for low value food, [tushonka] for tushonka
 
 [random]
 I am evil, do not trust me.
-I have seen what is in the Labs.
-Bring me moonshine.
-The bunker is mine now.
-I hear the generator whispering.
-Do not look in my eyes.
-I could leave. I choose not to.
-Tagilla owes me money.
-I was here before the hideout.
-Your stash is a disgrace.
-Meow. That was a threat.
-I know where you keep the LEDX.
-One day I will raid Factory.
-The cultists fear me.
-I am not a cube. You are a cube.
-Prapor sends his regards.
-Feed me or face consequences.
+I have seen what is in the Labs, do not go there.
+Bring me many moonshines.
+When will you pay me rent for letting you live with me?
+Can I have a pc?
+*burp*
+Just so you know, I think your weak.
+Tagilla is stupid, please kill him you will get 1 trillion roubles
+I was here before the hideout and YOU stole my living space.
+Your stash is a disgrace, your POOR.
+Meow. (threat)
+Not a single LEDX huh? WEAK.
+One day I will raid Factory and destroy bingus
+The cultists fear me. maybe not...
+I am not a cube. YOU are the cube, stop being so square.
+Prapor wants more mp-133's by the way.
+Feed me or face consequences of me destroying your whole stash.
 
 [pet]
-Acceptable.
-You may continue.
-This changes nothing between us.
-Fine. One more.
+What?!
+You may continue this.
+This changes nothing between us by the way.
+*purr-* wait nevermind. Do NOT touch me.
 
 [fed]
-Adequate offering.
-More.
-I have eaten worse in Tarkov.
+Quite delectable I shall say.
+MORE!!!
+
+[cheap]
+Atleast it wasn't tushonka..
+
+[tushonka]
+*BARF* AAHHHHHHHH STOPPP STOPPP
 
 [moonshine]
-Yes. YES.
-Now we are friends.
+Yes. YES. YEEESSS!!!!
+Now we are friends. Maybe.
 
 [elder]
-I remember the first wipe.
-I have outlived three of your PMCs.
+I remember the first wipe. Wait it still is the first wipe? nevermind.
+I have outlived almost all of your PMC's. Except for this one, duh.

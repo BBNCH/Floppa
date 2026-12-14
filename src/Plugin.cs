@@ -664,7 +664,7 @@ namespace Floppa
             if (_feeding || FeedCooldownLeft() > TimeSpan.Zero || !Feeding.CanEat(item)) return;
             _feeding = true;
             float xp = FoodXp(item);
-            bool moonshine = item.StringTemplateId == Feeding.MoonshineId;
+            string reaction = Feeding.Reaction(item);
             string food = item.ShortName.Localized();
             Feeding.Eat(item, ok =>
             {
@@ -675,7 +675,7 @@ namespace Floppa
                 _state.LastFedTicks = DateTime.UtcNow.Ticks;
                 if (stage != _state.StageIndex) SyncBuff();
                 _pet?.StopMoving();
-                Speak(moonshine ? "moonshine" : "fed");
+                Speak(reaction);
                 Save();
                 Log.LogInfo($"Ate {food} for {xp:0.0} XP");
             });

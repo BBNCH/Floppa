@@ -30,6 +30,21 @@ namespace Floppa
             "5d403f9186f7743cac3f229b", // Whiskey
         };
 
+        private static readonly HashSet<string> Tushonka = new HashSet<string>
+        {
+            "57347d7224597744596b4e72", // Small beef stew
+            "57347da92459774491567cf5", // Large beef stew
+        };
+
+        // Which lines section he answers with
+        public static string Reaction(Item item)
+        {
+            if (item.StringTemplateId == MoonshineId) return "moonshine";
+            if (Tushonka.Contains(item.StringTemplateId)) return "tushonka";
+            int price = item.Template != null ? item.Template.CreditsPrice : 0;
+            return price < 15000 ? "cheap" : "fed";
+        }
+
         public static bool CanEat(Item item) => item is FoodDrink && !Banned.Contains(item.StringTemplateId);
 
         // The stash owner used by the hideout
