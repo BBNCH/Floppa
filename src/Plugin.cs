@@ -257,23 +257,21 @@ namespace Floppa
             return best;
         }
 
+        // Reads a 16 bit pcm wav straight into a clip
         private IEnumerator LoadClip(string file, Action<AudioClip> done)
         {
+            yield return null;
             var path = Path.Combine(_assetDir, file);
             if (!File.Exists(path)) { Log.LogWarning($"Sound missing: {path}"); yield break; }
-            using (var req = UnityWebRequestMultimedia.GetAudioClip(new Uri(path).AbsoluteUri, AudioType.WAV))
+            try
             {
-                yield return req.SendWebRequest();
-                if (req.result != UnityWebRequest.Result.Success)
-                {
-                    Log.LogWarning($"Couldn't load {file}: {req.error}");
-                    yield break;
-                }
-                var clip = DownloadHandlerAudioClip.GetContent(req);
-                clip.LoadAudioData();
-                clip.name = file;
+                var clip = WavLoader.Load(path);
                 done(clip);
-                Log.LogInfo($"Loaded sound {file} ({clip.length:0.00}s, {clip.loadState}).");
+                Log.LogInfo($"Loaded sound {file} ({clip.length:0.00}s, {clip.channels} ch, {clip.frequency} hz, {clip.samples} samples)");
+            }
+            catch (Exception e)
+            {
+                Log.LogWarning($"Couldn't load {file}: {e.Message}");
             }
         }
 
@@ -342,6 +340,7 @@ namespace Floppa
         private void Meow() => PlaySound(_meow, 0.5f);
 
         private readonly List<AudioSource> _voices = new List<AudioSource>();
+        private GameObject _audioObject;
         private bool _loggedAudio;
 
         // Plain 2d sources on the plugin object which is the setup that was heard before
@@ -354,7 +353,12 @@ namespace Floppa
                 if (_voices.Count >= 4) source = _voices[0];
                 else
                 {
-                    source = gameObject.AddComponent<AudioSource>();
+                    if (_audioObject == null)
+                    {
+                        _audioObject = new GameObject("FloppaAudio");
+                        DontDestroyOnLoad(_audioObject);
+                    }
+                    source = _audioObject.AddComponent<AudioSource>();
                     source.playOnAwake = false;
                     source.spatialBlend = 0f;
                     source.ignoreListenerPause = true;
@@ -376,7 +380,7 @@ namespace Floppa
             if (!_loggedAudio)
             {
                 _loggedAudio = true;
-                Log.LogInfo($"Sound {clip.name}: playing {source.isPlaying}, volume {source.volume:0.00}, clip state {clip.loadState}, listener volume {AudioListener.volume:0.00}, listener paused {AudioListener.pause}, listeners {FindObjectsOfType<AudioListener>().Length}");
+                Log.LogInfo($"Sound {clip.name}: playing {source.isPlaying}, enabled {source.enabled}, active {source.gameObject.activeInHierarchy}, samples {clip.samples}, output {source.outputAudioMixerGroup?.name ?? "none"}, dsp {AudioSettings.outputSampleRate} hz, volume {source.volume:0.00}, clip state {clip.loadState}, listener volume {AudioListener.volume:0.00}, listener paused {AudioListener.pause}, listeners {FindObjectsOfType<AudioListener>().Length}");
             }
         }
 
