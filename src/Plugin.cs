@@ -103,7 +103,7 @@ namespace Floppa
                 new ConfigDescription("Walking speed in metres per second", new AcceptableValueRange<float>(0.1f, 3f)));
             RandomSoundMinutes = Config.Bind("2. Behaviour", "Random sound every (minutes)", 6f,
                 new ConfigDescription("Average time between random noises", new AcceptableValueRange<float>(0.5f, 60f)));
-            Volume = Config.Bind("2. Behaviour", "Volume", 0.8f,
+            Volume = Config.Bind("2. Behaviour", "Sound volume", 0.6f,
                 new ConfigDescription("Sound volume", new AcceptableValueRange<float>(0f, 1f)));
 
             SpeechEnabled = Config.Bind("2. Behaviour", "Speech bubbles", true, "Let him say things");
@@ -130,7 +130,6 @@ namespace Floppa
                 ("+100 XP", () => { _state.Xp += 100; Save(); }),
                 ("Next stage", NextStage),
                 ("Play sound", PlayRandomSound),
-                ("Meow", () => { _loggedAudio = false; Meow(); }),
                 ("Say something", () => Speak("random")),
                 ("Reset feed cooldown", () => { _state.LastFedTicks = 0; Save(); }),
                 ("Reset", ResetFloppa));
@@ -147,7 +146,7 @@ namespace Floppa
             StartCoroutine(Preload());
             StartCoroutine(LoadClip("randomsound.wav", c => _randomSound = c));
             StartCoroutine(LoadClip("meow.wav", c => _meow = c));
-            StartCoroutine(LoadClip("nomnom.wav", c => _nomnom = c));
+            StartCoroutine(LoadClip("nomnom.wav", c => { _nomnom = c; FoodShow.Duration = c.length; }));
             SyncBuff();
             BuffStrength.SettingChanged += (_, __) => SyncBuff();
 
@@ -341,7 +340,6 @@ namespace Floppa
 
         private readonly List<AudioSource> _voices = new List<AudioSource>();
         private GameObject _audioObject;
-        private bool _loggedAudio;
 
         // Plain 2d sources on the plugin object which is the setup that was heard before
         private void PlaySound(AudioClip clip, float scale)
@@ -377,11 +375,6 @@ namespace Floppa
             source.volume = Volume.Value * scale * falloff;
             source.pitch = 1f;
             source.Play();
-            if (!_loggedAudio)
-            {
-                _loggedAudio = true;
-                Log.LogInfo($"Sound {clip.name}: playing {source.isPlaying}, enabled {source.enabled}, active {source.gameObject.activeInHierarchy}, samples {clip.samples}, output {source.outputAudioMixerGroup?.name ?? "none"}, dsp {AudioSettings.outputSampleRate} hz, volume {source.volume:0.00}, clip state {clip.loadState}, listener volume {AudioListener.volume:0.00}, listener paused {AudioListener.pause}, listeners {FindObjectsOfType<AudioListener>().Length}");
-            }
         }
 
         private void ScheduleRandomSound()
@@ -727,8 +720,7 @@ namespace Floppa
                 {
                     _pet.StopMoving();
                     _pet.EatingUntil = Time.time + FoodShow.Duration;
-                    PlaySound(_nomnom, 1f);
-                    StartCoroutine(FoodShow.Play(item, _pet, () => Speak(false, reaction)));
+                    StartCoroutine(FoodShow.Play(item, _pet, () => PlaySound(_nomnom, 1f), () => Speak(false, reaction)));
                 }
                 Save();
                 Log.LogInfo($"Ate {food} for {xp:0.0} XP");

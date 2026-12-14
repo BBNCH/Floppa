@@ -15,9 +15,10 @@ namespace Floppa
     // Shows the food in front of him while he eats it
     internal static class FoodShow
     {
-        public const float Duration = 2.6f;
+        // Matches the eating sound once it is loaded
+        public static float Duration = 1.8f;
 
-        public static IEnumerator Play(Item item, FloppaPet pet, Action done)
+        public static IEnumerator Play(Item item, FloppaPet pet, Action onStart, Action done)
         {
             GameObject food = null;
             Task load = null;
@@ -39,6 +40,7 @@ namespace Floppa
                 catch (Exception e) { Plugin.Log.LogWarning("Food model spawn failed " + e.Message); }
             }
             if (pet != null) pet.EatingUntil = Time.time + Duration;
+            onStart?.Invoke();
 
             float t = 0f;
             var baseScale = food != null ? food.transform.localScale : Vector3.one;
