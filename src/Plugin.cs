@@ -130,7 +130,7 @@ namespace Floppa
                 ("+100 XP", () => { _state.Xp += 100; Save(); }),
                 ("Next stage", NextStage),
                 ("Play sound", PlayRandomSound),
-                ("Meow", Meow),
+                ("Meow", () => { _loggedAudio = false; Meow(); }),
                 ("Say something", () => Speak("random")),
                 ("Reset feed cooldown", () => { _state.LastFedTicks = 0; Save(); }),
                 ("Reset", ResetFloppa));
@@ -227,7 +227,8 @@ namespace Floppa
                 if (SpeechEnabled.Value && Time.time >= _nextSpeech)
                 {
                     ScheduleSpeech();
-                    if (CanSeeHim(10f)) Speak(_state.StageIndex == FloppaState.Stages.Length - 1 ? new[] { "random", "elder" } : new[] { "random" });
+                    // Never talk over a pet or feeding reaction
+                    if (Time.time > _quietUntil && !SpeechBubble.Showing && !_feeding && !_pet.Eating && CanSeeHim(10f)) Speak(_state.StageIndex == FloppaState.Stages.Length - 1 ? new[] { "random", "elder" } : new[] { "random" });
                 }
 
                 if (Time.time >= _nextSave)
@@ -269,9 +270,10 @@ namespace Floppa
                     yield break;
                 }
                 var clip = DownloadHandlerAudioClip.GetContent(req);
+                clip.LoadAudioData();
                 clip.name = file;
                 done(clip);
-                Log.LogInfo($"Loaded sound {file} ({clip.length:0.00}s).");
+                Log.LogInfo($"Loaded sound {file} ({clip.length:0.00}s, {clip.loadState}).");
             }
         }
 
@@ -339,31 +341,43 @@ namespace Floppa
         // Meow is a bit quieter than his other sounds
         private void Meow() => PlaySound(_meow, 0.5f);
 
+        private readonly List<AudioSource> _voices = new List<AudioSource>();
         private bool _loggedAudio;
 
-        // Plays through the game sound system so it respects game volume
+        // Plain 2d sources on the plugin object which is the setup that was heard before
         private void PlaySound(AudioClip clip, float scale)
         {
             if (_pet == null || clip == null) return;
-            var pos = _pet.Center;
-            try
+            var source = _voices.FirstOrDefault(v => !v.isPlaying);
+            if (source == null)
             {
-                var audio = MonoBehaviourSingleton<BetterAudio>.Instance;
-                if (audio != null)
+                if (_voices.Count >= 4) source = _voices[0];
+                else
                 {
-                    var cam = EFT.CameraControl.CameraManager.Instance;
-                    float distance = cam != null ? cam.Distance(pos) : 2f;
-                    var source = audio.PlayAtPoint(pos, clip, distance, BetterAudio.AudioSourceGroupType.Environment,
-                        20, Volume.Value * scale, EOcclusionTest.None, null, false);
-                    if (!_loggedAudio) { _loggedAudio = true; Log.LogInfo($"Playing sounds through the game audio, source {(source != null ? "ok" : "missing")}"); }
-                    if (source != null) return;
+                    source = gameObject.AddComponent<AudioSource>();
+                    source.playOnAwake = false;
+                    source.spatialBlend = 0f;
+                    source.ignoreListenerPause = true;
+                    _voices.Add(source);
                 }
             }
-            catch (Exception e)
+            float falloff = 1f;
+            if (_hideoutPlayer != null)
             {
-                if (!_loggedAudio) { _loggedAudio = true; Log.LogWarning("Game audio failed " + e.Message); }
+                float d = Vector3.Distance(_hideoutPlayer.Transform.Original.position, _pet.transform.position);
+                falloff = Mathf.Clamp01(1f - (d - 1.5f) / 16.5f);
             }
-            _pet.Audio.PlayOneShot(clip, scale);
+            if (clip.loadState != AudioDataLoadState.Loaded) clip.LoadAudioData();
+            source.Stop();
+            source.clip = clip;
+            source.volume = Volume.Value * scale * falloff;
+            source.pitch = 1f;
+            source.Play();
+            if (!_loggedAudio)
+            {
+                _loggedAudio = true;
+                Log.LogInfo($"Sound {clip.name}: playing {source.isPlaying}, volume {source.volume:0.00}, clip state {clip.loadState}, listener volume {AudioListener.volume:0.00}, listener paused {AudioListener.pause}, listeners {FindObjectsOfType<AudioListener>().Length}");
+            }
         }
 
         private void ScheduleRandomSound()
@@ -381,7 +395,8 @@ namespace Floppa
 
         private void Pet()
         {
-            if (PetCooldownLeft() > TimeSpan.Zero) return;
+            if (PetCooldownLeft() > TimeSpan.Zero || _feeding || (_pet != null && _pet.Eating)) return;
+            _quietUntil = Time.time + 8f;
             _state.LastPetTicks = DateTime.UtcNow.Ticks;
             int stage = _state.StageIndex;
             _state.Xp += PetXp.Value;
@@ -672,6 +687,7 @@ namespace Floppa
         }
 
         private bool _feeding;
+        private float _quietUntil;
 
         private TimeSpan FeedCooldownLeft()
         {
@@ -691,6 +707,7 @@ namespace Floppa
         {
             if (_feeding || FeedCooldownLeft() > TimeSpan.Zero || !Feeding.CanEat(item)) return;
             _feeding = true;
+            _quietUntil = Time.time + FoodShow.Duration + 12f;
             float xp = FoodXp(item);
             string reaction = Feeding.Reaction(item);
             string food = item.ShortName.Localized();

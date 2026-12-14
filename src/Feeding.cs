@@ -82,18 +82,27 @@ namespace Floppa
         {
             var controller = Controller();
             if (controller == null || item == null) { done(false); return; }
-            var discard = ItemManipulator.Discard(item, controller, false);
-            if (discard.Failed)
+            try
             {
-                Plugin.Log.LogWarning("Feeding failed " + discard.Error);
-                done(false);
-                return;
+                // Simulated so the server request does the actual removal
+                var discard = ItemManipulator.Discard(item, controller, true);
+                if (discard.Failed)
+                {
+                    Plugin.Log.LogWarning("Feeding failed " + discard.Error);
+                    done(false);
+                    return;
+                }
+                controller.TryRunNetworkTransaction(discard, result =>
+                {
+                    if (!result.Succeed) Plugin.Log.LogWarning("Feeding failed " + result.Error);
+                    done(result.Succeed);
+                });
             }
-            controller.TryRunNetworkTransaction(discard, result =>
+            catch (Exception e)
             {
-                if (!result.Succeed) Plugin.Log.LogWarning("Feeding failed " + result.Error);
-                done(result.Succeed);
-            });
+                Plugin.Log.LogError("Feeding failed " + e);
+                done(false);
+            }
         }
     }
 }
