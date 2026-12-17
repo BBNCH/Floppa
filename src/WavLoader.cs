@@ -43,6 +43,7 @@ namespace Floppa
 
             var clip = AudioClip.Create(Path.GetFileName(path), frames, channels, rate, false);
             clip.SetData(data, 0);
+            clip.hideFlags = HideFlags.DontUnloadUnusedAsset;
             return clip;
         }
     }

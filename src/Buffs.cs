@@ -36,11 +36,24 @@ namespace Floppa
             }
         }
 
+        public static string Unit(BuffType b)
+        {
+            switch (b)
+            {
+                case BuffType.Healing: return "HP";
+                case BuffType.Hydration: return "hydration";
+                case BuffType.Energy: return "energy";
+                default: return "";
+            }
+        }
+
         private static readonly EBodyPart[] Parts =
         {
             EBodyPart.Head, EBodyPart.Chest, EBodyPart.Stomach,
             EBodyPart.LeftArm, EBodyPart.RightArm, EBodyPart.LeftLeg, EBodyPart.RightLeg,
         };
+
+        public static float Restored;
 
         public static void ApplySecond(Player player)
         {
@@ -56,15 +69,20 @@ namespace Floppa
                         var hp = health.GetBodyPartHealth(part, false);
                         if (hp.Current <= hp.Minimum + 0.01f || hp.AtMaximum) continue;
                         health.ChangeHealth(part, Math.Min(0.05f * mult, hp.Maximum - hp.Current), default);
+                        Restored += health.GetBodyPartHealth(part, false).Current - hp.Current;
                     }
                     break;
                 case BuffType.Hydration:
                     var h = health.Hydration;
-                    if (!h.AtMaximum) health.ChangeHydration(Math.Min(0.03f * mult, h.Maximum - h.Current));
+                    if (h.AtMaximum) break;
+                    health.ChangeHydration(Math.Min(0.03f * mult, h.Maximum - h.Current));
+                    Restored += health.Hydration.Current - h.Current;
                     break;
                 case BuffType.Energy:
                     var e = health.Energy;
-                    if (!e.AtMaximum) health.ChangeEnergy(Math.Min(0.025f * mult, e.Maximum - e.Current));
+                    if (e.AtMaximum) break;
+                    health.ChangeEnergy(Math.Min(0.025f * mult, e.Maximum - e.Current));
+                    Restored += health.Energy.Current - e.Current;
                     break;
             }
         }
@@ -88,18 +106,16 @@ namespace Floppa
     }
 
     // Out of raid regen
-    [HarmonyPatch(typeof(OfflineHealthController), nameof(OfflineHealthController.CalculateRegenRatesPerSecond))]
+    [HarmonyPatch(typeof(OfflineHealthController), "CalculateBonus")]
     internal static class OfflineRegenPatch
     {
-        private static void Postfix(ref float health, ref float energy, ref float hydration)
+        private static void Postfix(EBonusType bonusType, ref float __result)
         {
-            float bonus = 1f + Buffs.OutOfRaidBonus;
-            switch (Buffs.Active)
-            {
-                case BuffType.Healing: health *= bonus; break;
-                case BuffType.Hydration: hydration *= bonus; break;
-                case BuffType.Energy: energy *= bonus; break;
-            }
+            if (__result <= 0f) return;
+            if ((Buffs.Active == BuffType.Healing && bonusType == EBonusType.HealthRegeneration) ||
+                (Buffs.Active == BuffType.Hydration && bonusType == EBonusType.HydrationRegeneration) ||
+                (Buffs.Active == BuffType.Energy && bonusType == EBonusType.EnergyRegeneration))
+                __result *= 1f + Buffs.OutOfRaidBonus;
         }
     }
 

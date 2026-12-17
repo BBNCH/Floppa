@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.1
+
+### Changed
+- Each profile now raises its own floppa
+  - The old shared save goes to the first profile you load
+
+### Fixed
+- Blessings now really speed up out of raid regen (before only the shown rate changed)
+- Sounds no longer go silent after the game resets its audio
+- Sounds skip other mods' audio effects
+
 ## 1.1.0
 
 ### Added

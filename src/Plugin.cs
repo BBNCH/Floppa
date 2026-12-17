@@ -12,7 +12,6 @@ using EFT.HealthSystem;
 using EFT.UI;
 using HarmonyLib;
 using UnityEngine;
-using UnityEngine.Networking;
 
 namespace Floppa
 {
@@ -20,7 +19,7 @@ namespace Floppa
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.bbnch.floppa";
-        public const string Version = "1.1.0";
+        public const string Version = "1.1.1";
 
         internal static Plugin Instance;
         internal static ManualLogSource Log;
@@ -49,7 +48,10 @@ namespace Floppa
         internal ConfigEntry<bool> DebugMarker;
 
         private string _assetDir;
+        private string _saveDir;
         private string _savePath;
+        private string _profileId;
+        private bool _inRaid;
         private FloppaState _state;
         private ObjModel _model;
         private Material[] _materials;
@@ -68,7 +70,10 @@ namespace Floppa
         private MenuMode _menu;
         private bool _refreshingMenu;
 
-        private AudioClip _randomSound, _meow, _nomnom;
+        private static readonly string[] Sounds = { "randomsound", "meow", "nomnom" };
+        private readonly Dictionary<string, AudioClip> _clips = new Dictionary<string, AudioClip>();
+        private bool _reloadAudio;
+        private float _lastAudioReload = -100f;
 
         private GUIStyle _hudStyle;
         private Texture2D _white;
@@ -135,18 +140,15 @@ namespace Floppa
                 ("Reset", ResetFloppa));
 
             _assetDir = Path.Combine(Path.GetDirectoryName(Info.Location), "assets");
-            _savePath = Path.Combine(BepInEx.Paths.ConfigPath, "Floppa.save.txt");
-            var oldSave = Path.Combine(BepInEx.Paths.ConfigPath, "FloppaCube.save.txt");
-            if (!File.Exists(_savePath) && File.Exists(oldSave)) File.Move(oldSave, _savePath);
-            _state = FloppaState.Load(_savePath);
+            _saveDir = Path.Combine(BepInEx.Paths.ConfigPath, "Floppa");
+            _state = new FloppaState();
 
             Unlit.SettingChanged += (_, __) => RebuildMaterials();
 
             SpeechBubble.Load(Path.Combine(_assetDir, "lines.txt"));
             StartCoroutine(Preload());
-            StartCoroutine(LoadClip("randomsound.wav", c => _randomSound = c));
-            StartCoroutine(LoadClip("meow.wav", c => _meow = c));
-            StartCoroutine(LoadClip("nomnom.wav", c => { _nomnom = c; FoodShow.Duration = c.length; }));
+            StartCoroutine(LoadSounds());
+            AudioSettings.OnAudioConfigurationChanged += _ => _reloadAudio = true;
             SyncBuff();
             BuffStrength.SettingChanged += (_, __) => SyncBuff();
 
@@ -181,6 +183,15 @@ namespace Floppa
         {
             try
             {
+                var profile = CurrentProfileId();
+                if (profile != null && profile != _profileId) UseProfile(profile);
+                if (_profileId == null) return;
+                if (_reloadAudio)
+                {
+                    _reloadAudio = false;
+                    ReloadClips();
+                }
+
                 int stage = _state.StageIndex;
                 _state.Tick(XpPerHour.Value);
                 if (stage != _state.StageIndex) SyncBuff();
@@ -193,6 +204,8 @@ namespace Floppa
                 {
                     if (_pet != null) Despawn();
                     _playerSeenAt = -1f;
+                    if (player == null) EndRaid();
+                    else if (!_inRaid) StartRaid();
                     if (player != null && _state.BuffActive && Time.time >= _nextBuffTick)
                     {
                         _nextBuffTick = Time.time + 1f;
@@ -201,6 +214,7 @@ namespace Floppa
                     return;
                 }
 
+                EndRaid();
                 _hideoutPlayer = player;
                 // Player starts below the map while loading
                 if (player.Transform.Original.position.y < -100f) { _playerSeenAt = -1f; return; }
@@ -254,21 +268,85 @@ namespace Floppa
             return best;
         }
 
-        private IEnumerator LoadClip(string file, Action<AudioClip> done)
+        private IEnumerator LoadSounds()
         {
             yield return null;
-            var path = Path.Combine(_assetDir, file);
-            if (!File.Exists(path)) { Log.LogWarning($"Sound missing: {path}"); yield break; }
+            ReloadClips();
+            Log.LogInfo($"Loaded {_clips.Count} sounds");
+        }
+
+        private void ReloadClips()
+        {
+            _lastAudioReload = Time.realtimeSinceStartup;
+            foreach (var v in _voices)
+                if (v != null) v.Stop();
+            foreach (var name in Sounds)
+            {
+                var path = Path.Combine(_assetDir, name + ".wav");
+                if (!File.Exists(path)) { Log.LogWarning($"Sound missing: {path}"); continue; }
+                try
+                {
+                    var clip = WavLoader.Load(path);
+                    if (_clips.TryGetValue(name, out var old) && old != null) Destroy(old);
+                    _clips[name] = clip;
+                }
+                catch (Exception e)
+                {
+                    Log.LogWarning($"Couldn't load {name}.wav: {e.Message}");
+                }
+            }
+            if (_clips.TryGetValue("nomnom", out var nom) && nom != null) FoodShow.Duration = nom.length;
+        }
+
+        private static string CurrentProfileId()
+        {
             try
             {
-                var clip = WavLoader.Load(path);
-                done(clip);
-                Log.LogInfo($"Loaded sound {file} ({clip.length:0.00}s, {clip.channels} ch, {clip.frequency} hz, {clip.samples} samples)");
+                if (!TarkovApplication.Exist(out var app)) return null;
+                return app.GetClientBackEndSession()?.Profile?.Id;
             }
-            catch (Exception e)
+            catch
             {
-                Log.LogWarning($"Couldn't load {file}: {e.Message}");
+                return null;
             }
+        }
+
+        private void UseProfile(string id)
+        {
+            if (_pet != null) Despawn();
+            else Save();
+            _profileId = id;
+            Directory.CreateDirectory(_saveDir);
+            _savePath = Path.Combine(_saveDir, id + ".txt");
+            if (!File.Exists(_savePath))
+            {
+                foreach (var oldName in new[] { "Floppa.save.txt", "FloppaCube.save.txt" })
+                {
+                    var oldPath = Path.Combine(BepInEx.Paths.ConfigPath, oldName);
+                    if (!File.Exists(oldPath)) continue;
+                    File.Move(oldPath, _savePath);
+                    Log.LogInfo($"Moved {oldName} to profile {id}");
+                    break;
+                }
+            }
+            _state = FloppaState.Load(_savePath);
+            _menu = MenuMode.Main;
+            SyncBuff();
+            Log.LogInfo($"Loaded the floppa of profile {id} ({_state.CurrentStage.Title}, {_state.Xp:0} XP)");
+        }
+
+        private void StartRaid()
+        {
+            _inRaid = true;
+            Buffs.Restored = 0f;
+            if (_state.BuffActive) Log.LogInfo($"Blessing in raid: {Buffs.Title(_state.Buff)} x{Buffs.Strength:0.00}");
+        }
+
+        private void EndRaid()
+        {
+            if (!_inRaid) return;
+            _inRaid = false;
+            if (Buffs.Restored > 0f) Log.LogInfo($"Blessing restored {Buffs.Restored:0.0} {Buffs.Unit(_state.Buff)} this raid");
         }
 
         private bool ReadyToSpawn()
@@ -330,44 +408,58 @@ namespace Floppa
             if (meow) Meow();
         }
 
-        private void Meow() => PlaySound(_meow, 0.5f);
+        private void Meow() => PlaySound("meow", 0.5f);
 
         private readonly List<AudioSource> _voices = new List<AudioSource>();
         private GameObject _audioObject;
 
-        private void PlaySound(AudioClip clip, float scale)
+        private void PlaySound(string name, float scale, bool retry = true)
         {
-            if (_pet == null || clip == null) return;
-            var source = _voices.FirstOrDefault(v => !v.isPlaying);
-            if (source == null)
-            {
-                if (_voices.Count >= 4) source = _voices[0];
-                else
-                {
-                    if (_audioObject == null)
-                    {
-                        _audioObject = new GameObject("FloppaAudio");
-                        DontDestroyOnLoad(_audioObject);
-                    }
-                    source = _audioObject.AddComponent<AudioSource>();
-                    source.playOnAwake = false;
-                    source.spatialBlend = 0f;
-                    source.ignoreListenerPause = true;
-                    _voices.Add(source);
-                }
-            }
+            if (_pet == null || !_clips.TryGetValue(name, out var clip) || clip == null) return;
+            var source = GetVoice();
             float falloff = 1f;
             if (_hideoutPlayer != null)
             {
                 float d = Vector3.Distance(_hideoutPlayer.Transform.Original.position, _pet.transform.position);
                 falloff = Mathf.Clamp01(1f - (d - 1.5f) / 16.5f);
             }
-            if (clip.loadState != AudioDataLoadState.Loaded) clip.LoadAudioData();
             source.Stop();
             source.clip = clip;
             source.volume = Volume.Value * scale * falloff;
             source.pitch = 1f;
             source.Play();
+            if (source.isPlaying || !retry) return;
+            if (Time.realtimeSinceStartup - _lastAudioReload < 5f)
+            {
+                Log.LogWarning($"Sound {name} would not play");
+                return;
+            }
+            Log.LogWarning($"Sound {name} would not play so the sounds were reloaded");
+            ReloadClips();
+            PlaySound(name, scale, false);
+        }
+
+        private AudioSource GetVoice()
+        {
+            _voices.RemoveAll(v => v == null);
+            var source = _voices.FirstOrDefault(v => !v.isPlaying);
+            if (source != null) return source;
+            if (_voices.Count >= 4) return _voices[0];
+            if (_audioObject == null)
+            {
+                _audioObject = new GameObject("FloppaAudio");
+                DontDestroyOnLoad(_audioObject);
+            }
+            source = _audioObject.AddComponent<AudioSource>();
+            source.playOnAwake = false;
+            source.spatialBlend = 0f;
+            source.ignoreListenerPause = true;
+            source.priority = 0;
+            source.bypassEffects = true;
+            source.bypassListenerEffects = true;
+            source.bypassReverbZones = true;
+            _voices.Add(source);
+            return source;
         }
 
         private void ScheduleRandomSound()
@@ -397,8 +489,7 @@ namespace Floppa
 
         private void PlayRandomSound()
         {
-            if (_pet == null || _randomSound == null) return;
-            PlaySound(_randomSound, 1f);
+            PlaySound("randomsound", 1f);
         }
 
         private bool Spawn(Player player)
@@ -421,6 +512,7 @@ namespace Floppa
                 PlaceInFrontOf(player);
             }
             _pet.Home = new Vector3(_state.HomeX, _state.HomeY, _state.HomeZ);
+            ReloadClips();
             ScheduleRandomSound();
             ScheduleSpeech();
             SpeechBubble.Clear();
@@ -709,7 +801,7 @@ namespace Floppa
                 {
                     _pet.StopMoving();
                     _pet.EatingUntil = Time.time + FoodShow.Duration;
-                    StartCoroutine(FoodShow.Play(item, _pet, () => PlaySound(_nomnom, 1f), () => Speak(false, reaction)));
+                    StartCoroutine(FoodShow.Play(item, _pet, () => PlaySound("nomnom", 1f), () => Speak(false, reaction)));
                 }
                 Save();
                 Log.LogInfo($"Ate {food} for {xp:0.0} XP");
@@ -753,6 +845,7 @@ namespace Floppa
 
         private void Save()
         {
+            if (_savePath == null) return;
             try
             {
                 if (_pet != null)
@@ -801,7 +894,7 @@ namespace Floppa
             _state = new FloppaState();
             if (_pet != null) Destroy(_pet.gameObject);
             _pet = null;
-            _state.Save(_savePath);
+            Save();
             SyncBuff();
             if (keep && _hideoutPlayer != null) Spawn(_hideoutPlayer);
         }
@@ -810,6 +903,7 @@ namespace Floppa
         {
             var cam = GetCamera();
             Log.LogInfo("--- Floppa diagnostics ---");
+            Log.LogInfo($"Profile {_profileId}, save {_savePath}");
             Log.LogInfo($"In hideout: {_hideoutPlayer != null}, spawned: {_pet != null}, stage: {_state.CurrentStage.Title}, xp {_state.Xp:0.0}, blessing {_state.Buff} x{Buffs.Strength:0.00}");
             OfflineHealthController.CalculateRegenBaseRatesPerSecond(out var bh, out var be, out var bw);
             OfflineHealthController.CalculateRegenRatesPerSecond(out var h, out var e, out var w);
